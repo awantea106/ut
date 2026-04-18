@@ -47,9 +47,18 @@ def init_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 win_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+                difficulty TEXT DEFAULT 'easy',
+                elo_change REAL DEFAULT 1,
                 FOREIGN KEY (user_id) REFERENCES users(id)
             )
         ''')
+        # Auto add columns jika belum ada
+        try:
+            db.execute('ALTER TABLE user_wins ADD COLUMN difficulty TEXT DEFAULT "easy"')
+            db.execute('ALTER TABLE user_wins ADD COLUMN elo_change REAL DEFAULT 1')
+            db.execute('ALTER TABLE users ADD COLUMN elo_score REAL DEFAULT 1000')
+        except:
+            pass # Kolom sudah ada
         db.execute('''
             CREATE TABLE IF NOT EXISTS game_matches (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -319,17 +328,35 @@ def api_sync_win():
     """Securely log a win for a registered user."""
     d = request.get_json() or {}
     username = d.get('username', '').strip()
+    difficulty = d.get('difficulty', 'easy')
+    is_win = d.get('is_win', True)
+    
     if not username:
         return jsonify({'error': 'Missing username'}), 400
         
+    # Hitung poin berdasarkan kesulitan
+    elo_changes = {
+        'easy': 1 if is_win else -0.5,
+        'hard': 2 if is_win else -1,
+        'custom': 3 if is_win else -2
+    }
+    elo_change = elo_changes.get(difficulty, 1 if is_win else -0.5)
+        
     with get_db() as db:
-        user = db.execute('SELECT id FROM users WHERE username = ?', (username,)).fetchone()
+        user = db.execute('SELECT id, elo_score FROM users WHERE username = ?', (username,)).fetchone()
         if not user:
             return jsonify({'error': 'User not found'}), 404
         
-        db.execute('INSERT INTO user_wins (user_id) VALUES (?)', (user['id'],))
+        # Insert win/loss record
+        db.execute('INSERT INTO user_wins (user_id, difficulty, elo_change) VALUES (?, ?, ?)', 
+                  (user['id'], difficulty, elo_change))
+        
+        # Update total elo score
+        new_elo = max(0, user['elo_score'] + elo_change)
+        db.execute('UPDATE users SET elo_score = ? WHERE id = ?', (new_elo, user['id']))
+        
         db.commit()
-        return jsonify({'ok': True})
+        return jsonify({'ok': True, 'new_elo': new_elo})
 
 @application.route('/api/leaderboard', methods=['GET'])
 def api_get_leaderboard():
@@ -337,7 +364,7 @@ def api_get_leaderboard():
     period = request.args.get('period', 'daily') # daily, weekly, monthly, yearly, all
     
     # SQL period filters (aman - hanya menggunakan key yang sudah didefinisikan)
-    filters = {
+    period_filters = {
         'daily':   "date(win_date) >= date('now')",
         'weekly':  "date(win_date) >= date('now', 'weekday 0', '-7 days')",
         'monthly': "date(win_date) >= date('now', 'start of month')",
@@ -345,25 +372,34 @@ def api_get_leaderboard():
         'all':     "1=1"
     }
     
-    filter_sql = filters.get(period, filters['daily'])
-    
-    # Hanya gunakan query jika period valid
-    if period not in filters:
-        period = 'daily'
-    
-    query = '''
-        SELECT u.username, COUNT(w.id) as win_count
-        FROM users u
-        JOIN user_wins w ON u.id = w.user_id
-        WHERE {filter}
-        GROUP BY u.id, u.username
-        ORDER BY win_count DESC
-        LIMIT 10
-    '''.format(filter=filter_sql)
+    filter_sql = period_filters.get(period, period_filters['daily'])
     
     with get_db() as db:
-        rows = db.execute(query).fetchall()
-        leaderboard = [{'name': r['username'], 'wins': r['win_count']} for r in rows]
+        rows = db.execute(f'''
+        SELECT 
+            u.username, 
+            u.elo_score,
+            SUM(CASE WHEN w.elo_change > 0 THEN 1 ELSE 0 END) as wins,
+            SUM(CASE WHEN w.elo_change < 0 THEN 1 ELSE 0 END) as losses,
+            SUM(w.elo_change) as total_points
+        FROM users u
+        JOIN user_wins w ON u.id = w.user_id
+        WHERE {filter_sql}
+        GROUP BY u.id
+        ORDER BY u.elo_score DESC
+        LIMIT 20
+        ''').fetchall()
+        
+        leaderboard = []
+        for r in rows:
+            leaderboard.append({
+                'name': r['username'],
+                'wins': r['wins'],
+                'losses': r['losses'],
+                'score': round(r['elo_score'], 1),
+                'total_points': round(r['total_points'], 1)
+            })
+            
         return jsonify({'leaderboard': leaderboard, 'period': period})
 
 

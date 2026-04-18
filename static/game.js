@@ -1494,18 +1494,19 @@ function showGameOver(winnerNum) {
     if (iWon) {
         gameState.wins++;
         title.textContent = 'KAMU MENANG!';
-        msg.textContent = `${winnerName} adalah juaranya! 🥳`;
+        msg.textContent = `${winnerName} adalah juaranya! 🎉`;
         icon.textContent = '🏆';
         playSound('win');
         createConfetti();
-        syncWinToBackend(); // Persist win to leaderboard
+        syncWinToBackend(true); // Persist win to leaderboard
     } else {
         gameState.losses++;
         title.textContent = `${winnerName.toUpperCase()} MENANG!`;
-        msg.textContent = gameMode === 'bot' ? 'Komputer terlalu tangguh... 🦾' : `${winnerName} adalah juaranya! 🏆`;
-        icon.textContent = gameMode === 'bot' ? '🦾' : '🏆';
+        msg.textContent = gameMode === 'bot' ? 'Komputer terlalu tangguh... 😭' : `${winnerName} adalah juaranya! 😭`;
+        icon.textContent = gameMode === 'bot' ? '🤖' : '💀';
         playSound('lose');
         document.body.style.filter = 'grayscale(100%)';
+        syncWinToBackend(false); // Persist loss to leaderboard
     }
     updateScoreUI();
     modal.style.display = 'flex';
@@ -4250,7 +4251,7 @@ function generateInviteQR(code) {
     });
 }
 
-async function syncWinToBackend() {
+async function syncWinToBackend(is_win = true) {
     if (!isLoggedIn) return;
     const name = document.getElementById('playerName').value.trim();
     
@@ -4258,7 +4259,11 @@ async function syncWinToBackend() {
         await fetch('/api/sync_win', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username: name })
+            body: JSON.stringify({ 
+                username: name,
+                difficulty: gameState.difficulty,
+                is_win: is_win
+            })
         });
     } catch (e) {
         console.warn("Win sync failed:", e);
