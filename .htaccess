@@ -1,0 +1,12 @@
+# Standard cPanel/CloudLinux Passenger config
+PassengerAppRoot "/home/youruser/public_html/UT_BOT"
+PassengerBaseURI "/"
+PassengerPython "/home/youruser/nodevenv/public_html/UT_BOT/python/bin/python3"
+
+# Common security settings
+Options -Indexes
+ServerSignature Off
+
+<IfModule mod_env.c>
+    SetEnv SECRET_KEY "change-this-to-a-secure-random-string"
+</IfModule>

@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UT Adventure</title>
+    <!-- FAVICON -->
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="shortcut icon" href="/favicon.ico">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ range(1, 99) | random }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='modern_ui.css') }}?v={{ range(1, 99) | random }}">
+    <script src="{{ url_for('static', filename='game_bot.js') }}?v={{ range(1, 99) | random }}" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        body {
+            background: #0a0a1a;
+            background: radial-gradient(ellipse at 50% 0%, rgba(108,92,231,0.15) 0%, transparent 50%), #0a0a1a;
+        }
+
+        /* REFINED ITEM PLACEMENT BLINK (3 SECONDS) - PSEUDO OVERLAY VERSION */
+        .new-item-ping {
+            position: relative;
+            z-index: 100 !important;
+        }
+
+        .new-item-ping::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-color: #ffd700;
+            border: 4px solid #fff;
+            border-radius: 12px;
+            z-index: 999;
+            pointer-events: none;
+            animation: tile-flash-overlay 0.6s ease-in-out infinite alternate !important;
+            box-shadow: 0 0 40px #ffd700;
+        }
+
+        @keyframes tile-flash-overlay {
+            0% {
+                opacity: 0.2;
+                transform: scale(0.95);
+            }
+
+            100% {
+                opacity: 0.9;
+                transform: scale(1.1);
+            }
+        }
+    </style>
+    <script>
+        // Global server-injected IP for cross-device networking
+        window.SERVER_LOCAL_IP = "{{ local_ip }}";
+    </script>
+</head>
+
+<body>
+    <!-- PREMIUM INITIAL LOADER -->
+    <div id="initial-loader" class="elite-loader">
+        <!-- Particle canvas -->
+        <canvas id="loader-particles" class="loader-particles-canvas"></canvas>
+
+        <!-- Center content -->
+        <div class="elite-loader-content">
+
+            <!-- Logo with glow rings -->
+            <div class="elite-logo-wrap">
+                <div class="elite-ring ring-1"></div>
+                <div class="elite-ring ring-2"></div>
+                <div class="elite-ring ring-3"></div>
+                <div class="elite-logo-inner">
+                    <img src="{{ url_for('static', filename='img/logo.png') }}" alt="UT Adventure" class="elite-logo-img">
+                </div>
+            </div>
+
+            <!-- Game title -->
+            <div class="elite-title-block">
+                <h1 class="elite-game-title">UT <span class="elite-accent">Adventure</span></h1>
+                <p class="elite-tagline" id="loaderTip">Menyiapkan arena pertempuran...</p>
+            </div>
+
+            <!-- Progress bar -->
+            <div class="elite-progress-wrap">
+                <div class="elite-progress-bar">
+                    <div class="elite-progress-fill" id="loaderBar"></div>
+                    <div class="elite-progress-shine"></div>
+                </div>
+                <span class="elite-progress-pct" id="loaderPct">0%</span>
+            </div>
+
+        </div>
+    </div>
+
+    <div id="game-transition-loader" class="elite-loader" style="display: none;">
+        <canvas id="transition-particles" class="loader-particles-canvas"></canvas>
+        <div class="elite-loader-content">
+            <div class="elite-logo-wrap">
+                <div class="elite-ring ring-1"></div>
+                <div class="elite-ring ring-2" style="border-left-color: #ffd700; border-right-color: #ffd700;"></div>
+                <div class="elite-ring ring-3"></div>
+                <div class="elite-logo-inner">
+                    <span style="font-size: 50px; text-shadow: 0 0 15px rgba(255, 215, 0, 0.8);">⚔️</span>
+                </div>
+            </div>
+            <div class="elite-title-block">
+                <h1 class="elite-game-title">Membangun <span class="elite-accent" style="background: linear-gradient(135deg, #ffd700, #ff9f43); -webkit-background-clip: text;">Arena</span></h1>
+                <p class="elite-tagline">Memuat peta pertempuran...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- UI SHIELD: Prevents interleaved clicks during animations -->
+    <div id="ui-shield"
+        style="position: fixed; inset: 0; z-index: 12000; pointer-events: all; display: none; cursor: wait;"></div>
+
+    <div id="toast-container" class="toast-container"></div>
+    <!-- LOBBY CARD (single-screen, no scroll) -->
+    <div class="container" id="lobby-card">
+
+        <!-- Row 1: Brand + Online Pill -->
+        <div class="lobby-header">
+            <div class="lobby-brand">
+                <span class="lobby-icon">🎲</span>
+                <div>
+                    <div class="lobby-title">Dramatis UT</div>
+                    <div class="lobby-ver">Ular Tangga · Online</div>
+                </div>
+            </div>
+            <div class="online-pill" id="onlinePill" onclick="_refreshOnlinePlayers()">
+                <span class="online-dot"></span>
+                <span id="onlinePillCount">0</span>
+            </div>
+            <button class="header-icon-btn" onclick="showLeaderboard()" title="Leaderboard">🏆</button>
+        </div>
+
+        <!-- Row 2: Name Input -->
+        <div class="lobby-name-row">
+            <span style="font-size:15px;">👤</span>
+            <input type="text" id="playerName" placeholder="Nama kamu..." maxlength="15"
+                   class="lobby-name-input" oninput="debouncedNameChange()">
+            <button id="authAccountBtn" class="auth-btn" style="display:none;" onclick="triggerAuthFlow()">🔒 Amankan</button>
+            <div id="accountStatus" class="account-status"></div>
+        </div>
+
+        <!-- Row 3: Premium Avatar Selection -->
+        <div class="avatar-selection-wrapper">
+            <div class="premium-avatar-row" id="premiumEmojiRow">
+                <div class="emoji-option selected" data-emoji="🦊">🦊</div>
+                <div class="emoji-option" data-emoji="🐱">🐱</div>
+                <div class="emoji-option" data-emoji="🐶">🐶</div>
+                <div class="emoji-option" data-emoji="🐼">🐼</div>
+                <div class="emoji-option" data-emoji="🦁">🦁</div>
+                <div class="emoji-option" data-emoji="🐯">🐯</div>
+                <div class="more-avatars-btn" onclick="openAvatarVault()">
+                    <span class="more-icon">...</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Row 4: Online Lobby -->
+        <div class="online-lobby">
+            <div class="online-lobby-header">
+                <div class="ol-left">
+                    <span class="online-dot"></span>
+                    <span class="ol-label">Online (<span id="onlineCount">0</span>)</span>
+                </div>
+                <button class="ol-code-btn" onclick="showInviteCodePanel()">📬 Kode / QR</button>
+            </div>
+            <div class="online-players-scroll" id="onlinePlayersList">
+                <div class="no-players-msg">Memuat pemain...</div>
+            </div>
+        </div>
+
+        <!-- Row 5: Difficulty Chips -->
+        <div class="difficulty-chips-row">
+            <label class="diff-chip">
+                <input type="radio" name="difficulty" value="easy" checked>
+                <span>👶 Mudah</span>
+            </label>
+            <label class="diff-chip">
+                <input type="radio" name="difficulty" value="hard">
+                <span>🔥 Tantang</span>
+            </label>
+            <label class="diff-chip">
+                <input type="radio" name="difficulty" value="custom">
+                <span>🎨 Kostum</span>
+            </label>
+        </div>
+
+        <!-- Row 6: Action Buttons -->
+        <div class="lobby-actions">
+            <button class="action-btn bot-action-btn" onclick="startBotGame()">🤖 VS Komputer</button>
+            <button class="action-btn local-action-btn" onclick="showLocalModePanel()">👥 Lokal</button>
+        </div>
+
+        </div>
+
+    </div>
+
+    <!-- ─── OVERLAYS & MODALS SECTION ──────────────────────────────── -->
+    
+    <!-- 1. INVITE CODE / QR MODAL -->
+    <div id="inviteCodePanel" style="display:none;" class="suit-overlay">
+        <div class="suit-container vault-container">
+            <div class="panel-header-row">
+                <span>📬 Kode Undangan</span>
+                <button onclick="hideInviteCodePanel()" class="close-panel-btn">✕</button>
+            </div>
+            
+            <p class="panel-desc">Bagikan kode atau scan QR untuk mengajak teman bertanding.</p>
+
+            <button id="createRoomBtn" onclick="createOnlineRoom()" class="mode-btn prime-btn wide-btn" style="margin-bottom:15px;">
+                🏠 Buat Ruangan Online
+            </button>
+
+            <div id="roomCodeDisplay" style="display:none;" class="room-code-container" onclick="copyRoomCode()">
+                <div class="room-code-label">Ketuk untuk salin 📋</div>
+                <div id="roomCodeValue" class="room-code-value">------</div>
+                <div id="qrcodeContainer" class="qr-container"></div>
+            </div>
+
+            <div class="divider-or">— GABUNG DENGAN KODE —</div>
+            <div class="join-input-group">
+                <input id="joinCodeInput" class="join-code-input" placeholder="KODE" maxlength="6">
+                <button onclick="startInAppScanner()" class="scan-btn" title="Scan QR">📷</button>
+                <button id="joinRoomBtn" onclick="joinOnlineRoom()" class="mode-btn prime-btn join-btn">
+                    GABUNG
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. LOCAL MODE MODAL -->
+    <div id="localModePanel" style="display:none;" class="suit-overlay">
+        <div class="suit-container vault-container">
+            <div class="panel-header-row">
+                <span>👥 Main Lokal</span>
+                <button onclick="hideLocalPanel()" class="close-panel-btn">✕</button>
+            </div>
+            <p class="panel-desc">Main di satu browser menggunakan dua tab (Host & Guest).</p>
+            <div class="auth-actions">
+                <button onclick="startLocalHostGame()" class="mode-btn prime-btn">🏠 Jadi Host</button>
+                <button onclick="startLocalGuestGame()" class="mode-btn cancel-btn">🚪 Guest</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. WAITING OVERLAY -->
+    <div id="waitingOverlay" style="display:none;" class="suit-overlay dark-blur">
+        <div class="suit-container waiting-box">
+            <div class="waiting-spinner">⏳</div>
+            <div class="waiting-msg">Menunggu koneksi...</div>
+            <div class="waiting-code" id="waitingCodeDisplay"></div>
+            <button onclick="_cancelWaiting()" class="mode-btn cancel-btn" style="margin-top:20px;">
+                ✕ Batalkan
+            </button>
+        </div>
+    </div>
+
+    <!-- ─── AUTH / PIN MODAL ────────────────────────────────────── -->
+    <div id="authModal" style="display:none;" class="suit-overlay">
+        <div class="suit-container auth-container">
+            <h2 id="authModalTitle">Amankan Akun 🔒</h2>
+            <p id="authModalDesc">Masukkan 6-digit PIN untuk akun ini.</p>
+            <div class="pin-input-group" id="pinInputGroup">
+                <input type="number" class="pin-box" maxlength="1" inputmode="numeric">
+                <input type="number" class="pin-box" maxlength="1" inputmode="numeric">
+                <input type="number" class="pin-box" maxlength="1" inputmode="numeric">
+                <input type="number" class="pin-box" maxlength="1" inputmode="numeric">
+                <input type="number" class="pin-box" maxlength="1" inputmode="numeric">
+                <input type="number" class="pin-box" maxlength="1" inputmode="numeric">
+            </div>
+            <div class="auth-actions">
+                <button id="authConfirmBtn" class="mode-btn prime-btn">KONFIRMASI</button>
+                <button onclick="hideAuthModal()" class="mode-btn cancel-btn">BATAL</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ─── LEADERBOARD MODAL ───────────────────────────────────── -->
+    <div id="leaderboardModal" style="display:none;" class="suit-overlay">
+        <div class="suit-container lb-container">
+            <div class="panel-header-row">
+                <span>🏆 Papan Peringkat</span>
+                <button onclick="hideLeaderboard()" class="close-panel-btn">✕</button>
+            </div>
+            
+            <div class="lb-tabs">
+                <button class="lb-tab active" data-period="daily" onclick="switchLBTab('daily')">Hari</button>
+                <button class="lb-tab" data-period="weekly" onclick="switchLBTab('weekly')">Minggu</button>
+                <button class="lb-tab" data-period="monthly" onclick="switchLBTab('monthly')">Bulan</button>
+                <button class="lb-tab" data-period="all" onclick="switchLBTab('all')">Total</button>
+            </div>
+
+            <div id="lbList" class="lb-list">
+                <div class="lb-empty-state">
+                    <div class="lb-empty-icon">🎖️</div>
+                    <p>Belum ada data peringkat untuk periode ini.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════
+         INVITE NOTIFICATION MODAL  (fixed, z-index: 20000)
+         ═══════════════════════════════════════════════════════════ -->
+    <div id="inviteModal" style="display:none;" class="invite-overlay">
+        <div class="invite-card">
+            <div class="invite-avatar" id="inviteFromEmoji">⚔️</div>
+            <div class="invite-title">Diajak Bertanding!</div>
+            <div class="invite-from-name" id="inviteFromName">?</div>
+            <div class="invite-subtitle">mengajakmu bermain Ular Tangga</div>
+            <div class="invite-actions">
+                <button onclick="acceptInvite()" class="inv-btn inv-accept">✅ Terima</button>
+                <button onclick="declineInvite()" class="inv-btn inv-decline">❌ Tolak</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- GAME AREA -->
+    <div id="game-area" style="display:none;">
+        <div class="game-header"
+            style="display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 4px 8px; background: rgba(255,255,255,0.85); backdrop-filter: blur(10px); border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 95%; max-width: 600px; margin: 0 auto 10px; font-size: 10px; font-weight: 700;">
+            <div id="header-mode-container" style="color: var(--primary); white-space: nowrap;">
+                M: <span id="header-mode-label">Mudah</span>
+            </div>
+            <div style="opacity: 0.2;">|</div>
+            <div style="white-space: nowrap;">
+                <span id="header-p1-name">P1</span>: <span id="header-p1-pos" style="color: var(--accent);">0</span>
+            </div>
+            <div style="opacity: 0.2;">|</div>
+            <div style="white-space: nowrap;">
+                <span id="header-p2-name">Bot</span>: <span id="header-p2-pos" style="color: var(--text-dark);">0</span>
+            </div>
+            <div style="opacity: 0.2;">|</div>
+            <div id="header-score" style="display: flex; align-items: center; gap: 8px; white-space: nowrap;">
+                <span title="Kemenangan">🏆 <span class="score-label">WIN</span><span id="header-wins">0</span></span>
+                <span title="Kekalahan">💀 <span class="score-label">LOSS</span><span id="header-losses">0</span></span>
+            </div>
+            <div style="opacity: 0.2;">|</div>
+            <button onclick="toggleSound()" id="soundToggle" class="sound-btn"
+                style="padding: 2px 6px; font-size: 10px; background: none; box-shadow: none;">🔊</button>
+        </div>
+
+        <!-- Progress Tracking Box -->
+        <div id="progress-tracker" class="progress-tracker">
+            <div id="progress-message" class="progress-message">Siap? Ketuk dadu di bawah! 👇</div>
+        </div>
+        
+        <!-- TURN NOTIFICATION OVERLAY -->
+        <div id="turn-notifier" class="turn-notifier">GILIRAN KAMU! 🎲</div>
+
+        <div id="board" class="board"></div>
+
+        <div class="controls-section">
+            <div class="control-panel">
+                <div id="message" class="message"
+                    style="display:none; text-align: center; font-weight: 600; color: var(--primary);"></div>
+
+                <!-- UNIFIED GAME CONTROLS BOX -->
+                <div class="unified-controls-box">
+
+                    <!-- BLOCK 1: ITEM BAG -->
+                    <div class="ctrl-block bag-block">
+                        <div class="item-bag" id="player-bag">
+                            <div class="item-slot antidote" id="antidote-slot" onclick="useAntidote();">
+                                <div class="count" id="antidote-count">0</div>
+                                <div class="icon">🆘</div>
+                            </div>
+                            <div class="item-slot autodice" id="autodice-slot" onclick="toggleAutoDice(event);" oncontextmenu="event.preventDefault(); toggleAutoDice(event);" title="Dadu Emas: Klik = Mode AI Otomatis | Klik Kanan = Pilih Angka Manual">
+                                <div class="count" id="autodice-count">0</div>
+                                <div class="icon" style="filter: drop-shadow(0 0 4px gold);">🎲✨</div>
+                            </div>
+                            <div class="item-slot snake" id="snake-slot" onclick="useSnakeGift();">
+                                <div class="count" id="snake-count">0</div>
+                                <div class="icon">🛡️</div>
+                            </div>
+                            <div class="item-slot double" id="doubledice-slot" onclick="useDoubleDice();">
+                                <div class="count" id="doubledice-count">0</div>
+                                <div class="icon">🎲<small style="font-size:9px;vertical-align:middle;margin-left:1px;">2x</small></div>
+                            </div>
+                            <div class="item-slot teleport" id="teleport-slot" onclick="useTeleport();">
+                                <div class="count" id="teleport-count">0</div>
+                                <div class="icon">🌌</div>
+                            </div>
+                            <div class="item-slot magnet" id="magnet-slot" onclick="useMagnet();">
+                                <div class="count" id="magnet-count">0</div>
+                                <div class="icon">🧲</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- DIVIDER -->
+                    <div class="ctrl-divider"></div>
+
+                    <!-- BLOCK 2: UTILITY BAR -->
+                    <div class="ctrl-block utility-block">
+                        <div id="game-utility-bar" class="game-utility-bar">
+                            <button onclick="restartGame()" class="utility-btn" title="Reset">🔄</button>
+                            <button onclick="shuffleBoard()" class="utility-btn" title="Acak">🔀</button>
+                            <button onclick="openAvatarChanger()" class="utility-btn" title="Karakter">👤</button>
+                            <button id="openSettingsBtn" onclick="openCustomizer()" class="utility-btn" title="Pengaturan" style="display:none;">🛠️</button>
+                            <button onclick="leaveGame()" class="utility-btn" title="Keluar">🚪</button>
+                        </div>
+                    </div>
+
+                    <!-- DIVIDER -->
+                    <div class="ctrl-divider"></div>
+
+                    <!-- BLOCK 3: DICE -->
+                    <div class="ctrl-block dice-block">
+                        <div class="dice-controls">
+                            <div class="dice-stage-container">
+                                <img src="static/img/ring.png?v=1" class="dice-ring-img" alt="Dice Ring">
+                                <div class="dice-wrapper" style="cursor: pointer;" onclick="rollDice()">
+                                    <div class="dice-3d" id="dice-3d">
+                                        <div class="dice-face face-1"><div class="dot"></div></div>
+                                        <div class="dice-face face-2"><div class="dot"></div><div class="dot"></div></div>
+                                        <div class="dice-face face-3"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+                                        <div class="dice-face face-4"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+                                        <div class="dice-face face-5"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+                                        <div class="dice-face face-6"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div><!-- end unified-controls-box -->
+
+    <!-- CUSTOMIZER MODAL (Kostum Mode Only) -->
+    <div id="customizerModal" class="suit-overlay" style="display: none;">
+        <div class="suit-container">
+            <h2 style="color: var(--primary); margin-bottom: 15px; font-size: 1.2rem;">🛠️ PENGATURAN ARENA</h2>
+            <div id="integrated-customizer" class="custom-grid-rows">
+                <!-- SNAKES -->
+                <div class="custom-input-card"><span class="mini-label">Ular</span>
+                    <div class="input-stepper"><button
+                            onclick="modifyCustomType('snakes', -1)">-</button><input type="number"
+                            id="custom-snakes-input" value="0"><button
+                            onclick="modifyCustomType('snakes', 1)">+</button></div>
+                </div>
+                <!-- LADDERS -->
+                <div class="custom-input-card"><span class="mini-label">Tangga</span>
+                    <div class="input-stepper"><button
+                            onclick="modifyCustomType('ladders', -1)">-</button><input type="number"
+                            id="custom-ladders-input" value="0"><button
+                            onclick="modifyCustomType('ladders', 1)">+</button></div>
+                </div>
+                <!-- TRAPS -->
+                <div class="custom-input-card"><span class="mini-label">Jebakan</span>
+                    <div class="input-stepper"><button
+                            onclick="modifyCustomType('traps', -1)">-</button><input type="number"
+                            id="custom-traps-input" value="0"><button
+                            onclick="modifyCustomType('traps', 1)">+</button></div>
+                </div>
+                <!-- GIFTS -->
+                <div class="custom-input-card"><span class="mini-label">Hadiah</span>
+                    <div class="input-stepper"><button
+                            onclick="modifyCustomType('gifts', -1)">-</button><input type="number"
+                            id="custom-gifts-input" value="0"><button
+                            onclick="modifyCustomType('gifts', 1)">+</button></div>
+                </div>
+            </div>
+            <button class="mode-btn" onclick="closeCustomizer()"
+                style="width: 100%; margin-top: 20px; padding: 10px; background: var(--primary); color: white; border: none; border-radius: 12px; font-weight: 800;">TUTUP</button>
+        </div>
+    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GOLDEN DICE MODAL -->
+    <div id="golden-dice-modal" class="modal" style="display: none;">
+        <div class="golden-dice-content">
+            <div class="golden-dice-header">
+                <span class="golden-icon">🎲✨</span>
+                <h2>Dadu Emas</h2>
+                <p>Pilih angka keberuntunganmu!</p>
+            </div>
+            <div class="golden-dice-grid">
+                <button class="gold-num-btn" onclick="selectGoldenDice(1)">1</button>
+                <button class="gold-num-btn" onclick="selectGoldenDice(2)">2</button>
+                <button class="gold-num-btn" onclick="selectGoldenDice(3)">3</button>
+                <button class="gold-num-btn" onclick="selectGoldenDice(4)">4</button>
+                <button class="gold-num-btn" onclick="selectGoldenDice(5)">5</button>
+                <button class="gold-num-btn" onclick="selectGoldenDice(6)">6</button>
+            </div>
+            <div class="golden-dice-footer">
+                <button class="gold-auto-btn" onclick="selectGoldenDice('auto')">
+                    <span class="brain-icon">🧠</span> Otomatis (Cari Terbaik)
+                </button>
+                <button class="gold-cancel-btn" onclick="closeGoldenDiceModal()">BATAL</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="premium-alert" style="display: none;">
+        <div class="alert-card">
+            <div class="alert-icon" id="alert-icon-val">⚠️</div>
+            <div class="alert-message" id="alert-msg">Pesan error di sini.</div>
+            <button class="alert-btn" id="alert-confirm-btn">MENGERTI</button>
+        </div>
+    </div>
+
+    <div id="gameOverModal" class="modal" style="display: none;">
+        <div class="game-over-content">
+            <div id="gameOverConfetti" class="confetti-container"></div>
+            <div class="result-card">
+                <div id="gameOverIcon" class="result-icon">🏆</div>
+                <h1 id="gameOverTitle">PERMAINAN SELESAI</h1>
+                <p id="gameOverMsg">Kamu adalah juaranya!</p>
+                <div class="result-stats"
+                    style="display: flex; gap: 15px; margin-bottom: 20px; justify-content: center; width: 100%;">
+                    <div class="stat" style="background: #f0fff4; padding: 10px; border-radius: 12px; flex: 1;">
+                        <span class="label"
+                            style="font-size: 8px; font-weight: 700; color: #27ae60; display: block;">TROFI 🏆</span>
+                        <span class="value" id="modal-wins"
+                            style="font-size: 18px; font-weight: 900; color: #2ecc71;">0</span>
+                    </div>
+                    <div class="stat" style="background: #fff5f5; padding: 10px; border-radius: 12px; flex: 1;">
+                        <span class="label"
+                            style="font-size: 8px; font-weight: 700; color: #d63031; display: block;">BOT 🤖</span>
+                        <span class="value" id="modal-losses"
+                            style="font-size: 18px; font-weight: 900; color: #ff7675;">0</span>
+                    </div>
+                </div>
+                <button class="prime-btn" onclick="restartGame()">MAIN LAGI</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="discovery-modal" class="modal" style="display: none;">
+        <div class="discovery-modal-inner">
+            <div class="discovery-content">
+                <h2>ITEM DITEMUKAN!</h2>
+                <div class="discovery-icon" id="discovery-icon-val">🎁</div>
+                <p id="discovery-msg" class="discovery-message">...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Confirmation Modal -->
+    <div id="confirmation-modal" class="suit-overlay" style="display: none;">
+        <div class="suit-container">
+            <h2 class="suit-header">Keluar Game? 🚪</h2>
+            <p class="discovery-message" style="margin-bottom: 20px;">Proses permainan akan hilang jika kamu keluar.
+            </p>
+            <div style="display: flex; gap: 15px; justify-content: center;">
+                <button class="exit-btn" onclick="confirmExit()"
+                    style="background: linear-gradient(135deg, #ff7675, #d63031); border: none; color: white;">Ya,
+                    Keluar</button>
+                <button class="exit-btn" onclick="cancelExit()"
+                    style="background: white; color: #555; border: 2px solid #ddd;">Batal</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- AVATAR VAULT MODAL (Full Picker) -->
+    <div id="avatarModal" class="suit-overlay" style="display: none;">
+        <div class="suit-container vault-container">
+            <h2 id="authModalTitle">The Avatar Vault 💎</h2>
+            <p id="authModalDesc">Pilih karakter spesialmu untuk bertanding.</p>
+            
+            <div class="emoji-grid-full" id="changeEmojiGrid">
+                <!-- Emojis populated dynamically by JS for 24+ icons -->
+            </div>
+
+            <div class="auth-actions">
+                <button onclick="confirmAvatarChange()" class="mode-btn prime-btn">GUNAKAN</button>
+                <button onclick="closeAvatarChanger()" class="mode-btn cancel-btn">BATAL</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- ─── QR SCANNER MODAL ────────────────────────────────────── -->
+    <div id="qrScannerModal" style="display:none;" class="suit-overlay">
+        <div class="suit-container scanner-container">
+            <div class="panel-header-row">
+                <span>📷 Scan Kode QR</span>
+                <button onclick="stopInAppScanner()" class="close-panel-btn">✕</button>
+            </div>
+            
+            <div id="reader" style="width: 100%; border-radius: 12px; overflow: hidden; margin: 15px auto; background: #000;"></div>
+            
+            <p class="panel-desc" style="margin-top:0;">Arahkan kamera ke Kode QR di layar temanmu.</p>
+            
+            <div class="auth-actions">
+                <button onclick="stopInAppScanner()" class="mode-btn cancel-btn wide-btn">BATAL</button>
+            </div>
+        </div>
+    </div>
+</body>
+
+</html>
