@@ -1154,7 +1154,7 @@ async function processMove(playerNum, diceValue) {
         updatePieces();
         // Multiplayer: host syncs state to guest after every move
         if ((gameMode === 'local' || gameMode === 'online') && isHost) {
-            _syncStateToGuest();
+            setTimeout(() => _syncStateToGuest(), 150);
         }
     }
 
@@ -3450,6 +3450,16 @@ async function handleMultiplayerMsg(msg) {
                 }
                 renderBoard();
                 updatePieces();
+                
+                // ✅ SAFETY TIMEOUT: Guest auto keluar lobby setelah 3 detik
+                setTimeout(() => {
+                    const ga = document.getElementById('game-area');
+                    if (ga && ga.style.display === 'none') {
+                        document.getElementById('lobby-card').style.display = 'none';
+                        ga.style.display = 'flex';
+                        renderBoard();
+                    }
+                }, 3000);
                 updateHeaderUI();
                 updateAnimationState(false); // Re-evaluate roll button state
             }
@@ -3551,11 +3561,22 @@ function _startMultiplayerGame() {
     renderBoard();
     updatePieces();
     updateHeaderUI();
-    _syncStateToGuest();
+    
+    // ✅ FIX: Guest sync dengan retry untuk koneksi RTC yang lambat
+    const syncGuestWithRetry = (attempt = 0) => {
+        _syncStateToGuest();
+        if (attempt < 3 && gameMode === 'online') {
+            setTimeout(() => syncGuestWithRetry(attempt + 1), 500);
+        }
+    };
+    syncGuestWithRetry();
+    
     if (audioElements.bgMusic) {
         audioElements.bgMusic.loop = true; audioElements.bgMusic.volume = 0.2;
         audioElements.bgMusic.play().catch(() => {});
     }
+    showToast(`⚔️ ${gameState.player1.name} vs ${gameState.player2.name} - Dimulai!`, 'success');
+}
     showToast(`🔥 ${gameState.player1.name} vs ${gameState.player2.name} — Dimulai!`, 'success');
 }
 
