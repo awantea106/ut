@@ -3203,13 +3203,6 @@ function startLocalHostGame() {
     broadcastCh.onmessage = (e) => handleMultiplayerMsg(e.data);
     _showWaitingOverlay('Buka tab baru lalu pilih\n"Gabung Lokal" 🔗', null);
 }
-    gameMode = 'local';
-    isHost = true;
-    myPlayerNumber = 1;
-    broadcastCh = new BroadcastChannel('ut_adventure_room');
-    broadcastCh.onmessage = (e) => handleMultiplayerMsg(e.data);
-    _showWaitingOverlay('Buka tab baru lalu pilih\n"Gabung Lokal" ⏳', null);
-}
 
 function startLocalGuestGame() {
     if (!window.BroadcastChannel) {
