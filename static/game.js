@@ -2066,46 +2066,51 @@ window.onload = () => {
     });
 
     // Load saved emoji
-    // Load saved emoji
+    // Load saved emoji - FIXED auto select
     const savedEmoji = localStorage.getItem('selectedEmoji');
     if (savedEmoji) {
         gameState.selectedEmoji = savedEmoji;
-        // The HTML row might have it, or it will be highlighted when Vault opens
-        document.querySelectorAll('.emoji-option').forEach(el => {
-            el.classList.toggle('selected', el.dataset.emoji === savedEmoji);
-        });
+        gameState.player1.emoji = savedEmoji;
     } else {
         // Auto-select first available emoji if none saved
         const firstEmoji = document.querySelector('.emoji-option');
         if (firstEmoji) {
             gameState.selectedEmoji = firstEmoji.dataset.emoji;
-            firstEmoji.classList.add('selected');
+            gameState.player1.emoji = firstEmoji.dataset.emoji;
             localStorage.setItem('selectedEmoji', firstEmoji.dataset.emoji);
         }
     }
     
-    // Update all avatar icons
-    const avatarBtn = document.querySelector('.utility-btn[title="Karakter"]');
-    if (avatarBtn) {
-        avatarBtn.textContent = gameState.selectedEmoji;
-    }
-    
-    // Update lobby username left icon
-    const lobbyUserIcon = document.querySelector('.lobby-name-row > span:first-child');
-    if (lobbyUserIcon) {
-        lobbyUserIcon.textContent = gameState.selectedEmoji;
-    }
+    // Update UI highlight after DOM ready
+    setTimeout(() => {
+        document.querySelectorAll('.emoji-option').forEach(el => {
+            el.classList.toggle('selected', el.dataset.emoji === gameState.selectedEmoji);
+        });
+        
+        // Update all avatar icons
+        const avatarBtn = document.querySelector('.utility-btn[title="Karakter"]');
+        if (avatarBtn) {
+            avatarBtn.textContent = gameState.selectedEmoji;
+        }
+        
+        // Update lobby username left icon
+        const lobbyUserIcon = document.querySelector('.lobby-name-row > span:first-child');
+        if (lobbyUserIcon) {
+            lobbyUserIcon.textContent = gameState.selectedEmoji;
+        }
+    }, 100);
 
     // Auto load saved username
     const savedName = localStorage.getItem('ut_chan_player_name');
     if (savedName) {
         document.getElementById('playerName').value = savedName;
         gameState.player1.name = savedName;
+        setTimeout(() => checkAccountStatus(), 500);
     }
     
-    // Sembunyikan tombol PIN auth untuk kemudahan
+    // Tampilkan tombol PIN auth
     const authBtn = document.getElementById('authAccountBtn');
-    if (authBtn) authBtn.style.display = 'none';
+    if (authBtn) authBtn.style.display = 'inline-block';
 
     // ═══════════════════════════════════════════
     //  ELITE LOADER SYSTEM
@@ -3654,16 +3659,16 @@ function debouncedNameChange() {
             newName = 'Player ' + Math.floor(Math.random() * 1000);
             nameInput.value = newName;
         }
-        // SELALU auto-save nama tanpa PIN
+        // Auto-save nama lokal
         localStorage.setItem('ut_chan_player_name', newName);
         gameState.player1.name = newName;
         
         // Sync presence
         _refreshOnlinePlayers(); 
         
-        // PIN Auth dinonaktifkan untuk kemudahan
-        // checkAccountStatus();
-    }, 500);
+        // Check apakah nama sudah terdaftar dengan PIN
+        checkAccountStatus();
+    }, 800);
 }
 
 async function _refreshOnlinePlayers() {
