@@ -4,7 +4,10 @@ import os, time, random, string, uuid, sqlite3, socket
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime
 
-application = Flask(__name__)
+application = Flask(__name__, 
+    template_folder=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'templates'),
+    static_folder=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
+)
 app = application
 
 # Production security check
