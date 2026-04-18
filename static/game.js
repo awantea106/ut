@@ -604,12 +604,13 @@ function updateMagnetUI() {
 //   Odd rows  (pos 11-20, 31-40...) path goes LEFT  → no flip (1), keep default left
 function getAvatarDirection(pos, moveDir = 1) {
     if (pos < 1 || pos > 100) return 1;
-    // ✅ LOGIKA YANG SEBELUMNYA BENAR
-    // Even rows (pos 1-10, 21-30...) path goes RIGHT  → flip (-1) to face right
-    // Odd rows  (pos 11-20, 31-40...) path goes LEFT  → no flip (1), keep default left
-    // Special case: positions ending with 0 (10,20,30...) are treated as unit 10
+    // Fix: Guest player tidak membalik arah avatar
+    const isGuest = !gameState.isHost && gameState.gameMode === 'local';
     const rowFromBottom = Math.floor((pos - 1) / 10);
-    return rowFromBottom % 2 === 0 ? -1 : 1;
+    const direction = rowFromBottom % 2 === 0 ? -1 : 1;
+    
+    // Guest player selalu menghadap ke arah normal
+    return isGuest ? direction * -1 : direction;
 }
 
 function addPiece(pos, pClass, emoji) {
@@ -1878,15 +1879,13 @@ function calculateBestGoldenMove(playerNum) {
 
 // Golden Dice UI Functions
 function toggleAutoDice(event) {
-    if (gameState.currentTurn !== myPlayerNumber && !gameState.player1.auto_dice_active) {
-        showToast("Bukan giliranmu! ⏳", "warning");
-        return;
-    }
-    const player = gameState.player1;
-    const diceWrapper = document.querySelector('.dice-wrapper');
+    event.preventDefault();
     
-    // Klik kanan / hold: buka modal pilih angka manual
-    if (event && (event.button === 2 || event.shiftKey)) {
+    const diceWrapper = document.querySelector('.dice-wrapper');
+    const player = gameState.isHost ? gameState.player1 : gameState.player2;
+    
+    // Klik kanan: buka modal manual
+    if (event.button === 2 || event.ctrlKey) {
         if (player.items.auto_dice > 0) {
             document.getElementById('golden-dice-modal').style.display = 'flex';
         } else {
@@ -1947,25 +1946,31 @@ async function selectGoldenDice(val) {
     rollDice(finalVal);
 }
 function useDoubleDice() {
-    if (gameState.player1.items.double_dice > 0 && !gameState.player1.double_dice_active) {
-        gameState.player1.items.double_dice--;
-        gameState.player1.double_dice_active = true;
+    const myP = getMyPlayer();
+    if (myP.items.double_dice > 0 && !myP.double_dice_active) {
+        myP.items.double_dice--;
+        myP.double_dice_active = true;
         showToast("Double Dice Aktif! 🚀");
-        triggerItemEffect(gameState.player1.position, 'item');
+        triggerItemEffect(myP.position, 'item');
         updatePieces();
+        updatePlayerBag();
+        syncItemsOnUse();
     }
 }
 function useAntidoteManual() {
     showToast("Penawar otomatis digunakan saat terkena ular! 🧪");
 }
 function useSnakeGift() {
-    if (gameState.player1.items.snake_gift > 0 && gameState.player1.shield_charges === 0) {
-        gameState.player1.items.snake_gift--;
-        gameState.player1.shield_charges = 2; // Full uses
-        gameState.player1.snake_gift_active = true;
+    const myP = getMyPlayer();
+    if (myP.items.snake_gift > 0 && myP.shield_charges === 0) {
+        myP.items.snake_gift--;
+        myP.shield_charges = 2; // Full uses
+        myP.snake_gift_active = true;
         showToast("Perisai Aktif! 🛡️ (2x Lindungi)");
-        triggerItemEffect(gameState.player1.position, 'item');
+        triggerItemEffect(myP.position, 'item');
         updatePieces();
+        updatePlayerBag();
+        syncItemsOnUse();
     }
 }
 
@@ -3567,9 +3572,17 @@ function _syncStateToGuest() {
             player2: gameState.player2,
             currentTurn: gameState.currentTurn,
             gameOver: gameState.gameOver,
-            difficulty: gameState.difficulty
+            difficulty: gameState.difficulty,
+            boardItems: boardItems
         }
     });
+}
+
+// Panggil sync setiap kali item digunakan
+function syncItemsOnUse() {
+    if (gameState.isHost && gameMode !== 'bot') {
+        _syncStateToGuest();
+    }
 }
 
 /** Send message via whichever channel is active */
