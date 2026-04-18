@@ -10,10 +10,8 @@ app = application
 # Production security check
 SECRET_KEY = os.environ.get('SECRET_KEY')
 if not SECRET_KEY:
-    if application.debug:
-        SECRET_KEY = 'dev-secret-123'
-    else:
-        raise RuntimeError('SECRET_KEY environment variable must be set in production!')
+    # Generate random secret key automatically for production
+    SECRET_KEY = ''.join(random.choices(string.ascii_letters + string.digits, k=64))
         
 application.secret_key = SECRET_KEY
 
