@@ -604,13 +604,10 @@ function updateMagnetUI() {
 //   Odd rows  (pos 11-20, 31-40...) path goes LEFT  → no flip (1), keep default left
 function getAvatarDirection(pos, moveDir = 1) {
     if (pos < 1 || pos > 100) return 1;
-    // Fix: Guest player tidak membalik arah avatar
-    const isGuest = !gameState.isHost && gameState.gameMode === 'local';
+    // Fix 1: Guest player arah benar
+    // Fix 2: Saat naik tangga dari genap ke ganjil tidak terbalik
     const rowFromBottom = Math.floor((pos - 1) / 10);
-    const direction = rowFromBottom % 2 === 0 ? -1 : 1;
-    
-    // Guest player selalu menghadap ke arah normal
-    return isGuest ? direction * -1 : direction;
+    return rowFromBottom % 2 === 0 ? 1 : -1;
 }
 
 function addPiece(pos, pClass, emoji) {
@@ -3195,9 +3192,17 @@ function hideLocalPanel() {
 
 function startLocalHostGame() {
     if (!window.BroadcastChannel) {
-        _showAlertModal('Browser Lama', 'BroadcastChannel tidak tersedia. Gunakan Chrome/Edge terbaru.', '😓');
+        _showAlertModal('Browser Lama', 'BroadcastChannel tidak tersedia. Gunakan Chrome/Edge terbaru.', '⚠️');
         return;
     }
+    gameMode = 'local';
+    isHost = true;
+    gameState.isHost = true; // ✅ FIX: Update gameState juga
+    myPlayerNumber = 1;
+    broadcastCh = new BroadcastChannel('ut_adventure_room');
+    broadcastCh.onmessage = (e) => handleMultiplayerMsg(e.data);
+    _showWaitingOverlay('Buka tab baru lalu pilih\n"Gabung Lokal" 🔗', null);
+}
     gameMode = 'local';
     isHost = true;
     myPlayerNumber = 1;
@@ -3208,9 +3213,21 @@ function startLocalHostGame() {
 
 function startLocalGuestGame() {
     if (!window.BroadcastChannel) {
-        _showAlertModal('Browser Lama', 'BroadcastChannel tidak tersedia.', '😓');
+        _showAlertModal('Browser Lama', 'BroadcastChannel tidak tersedia.', '⚠️');
         return;
     }
+    gameMode = 'local';
+    isHost = false;
+    gameState.isHost = false; // ✅ FIX: Update gameState juga
+    myPlayerNumber = 2;
+    broadcastCh = new BroadcastChannel('ut_adventure_room');
+    broadcastCh.onmessage = (e) => handleMultiplayerMsg(e.data);
+    const guestName = document.getElementById('playerName')?.value.trim() || 'Player 2';
+    gameState.player2.name = guestName;
+    _hideWaitingOverlay();
+    broadcastCh.postMessage({ type: 'GUEST_JOINED', name: guestName, emoji: gameState.selectedEmoji });
+    showToast('Bergabung sebagai Player 2! ✅', 'success');
+}
     gameMode = 'local';
     isHost = false;
     myPlayerNumber = 2;
@@ -3249,7 +3266,7 @@ async function createOnlineRoom(targetPid = null) {
         _showAlertModal('Browser Tidak Support', 'WebRTC tidak tersedia.', '😓'); return;
     }
     _cleanupRTC();
-    gameMode = 'online'; isHost = true; myPlayerNumber = 1;
+    gameMode = 'online'; isHost = true; gameState.isHost = true; myPlayerNumber = 1;
     const btn = document.getElementById('createRoomBtn');
     if (btn && !targetPid) { 
         btn.disabled = true; 
@@ -3344,7 +3361,7 @@ async function joinOnlineRoom() {
     if (!window.RTCPeerConnection) { _showAlertModal('Browser Tidak Support', 'WebRTC tidak tersedia.', '😓'); return; }
 
     _cleanupRTC();
-    gameMode = 'online'; isHost = false; myPlayerNumber = 2; onlineRoomCode = code;
+    gameMode = 'online'; isHost = false; gameState.isHost = false; myPlayerNumber = 2; onlineRoomCode = code;
     const btn = document.getElementById('joinRoomBtn');
     if (btn) { 
         btn.disabled = true; 
