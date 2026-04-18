@@ -3221,17 +3221,6 @@ function startLocalGuestGame() {
     broadcastCh.postMessage({ type: 'GUEST_JOINED', name: guestName, emoji: gameState.selectedEmoji });
     showToast('Bergabung sebagai Player 2! ✅', 'success');
 }
-    gameMode = 'local';
-    isHost = false;
-    myPlayerNumber = 2;
-    broadcastCh = new BroadcastChannel('ut_adventure_room');
-    broadcastCh.onmessage = (e) => handleMultiplayerMsg(e.data);
-    const guestName = document.getElementById('playerName')?.value.trim() || 'Player 2';
-    gameState.player2.name = guestName;
-    _hideWaitingOverlay();
-    broadcastCh.postMessage({ type: 'GUEST_JOINED', name: guestName, emoji: gameState.selectedEmoji });
-    showToast('Bergabung sebagai Player 2! 🎉', 'success');
-}
 
 // --- ONLINE MODE (WebRTC P2P + Flask signaling) ---
 
