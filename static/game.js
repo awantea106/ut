@@ -2096,8 +2096,16 @@ window.onload = () => {
         lobbyUserIcon.textContent = gameState.selectedEmoji;
     }
 
+    // Auto load saved username
     const savedName = localStorage.getItem('ut_chan_player_name');
-    if (savedName) document.getElementById('playerName').value = savedName;
+    if (savedName) {
+        document.getElementById('playerName').value = savedName;
+        gameState.player1.name = savedName;
+    }
+    
+    // Sembunyikan tombol PIN auth untuk kemudahan
+    const authBtn = document.getElementById('authAccountBtn');
+    if (authBtn) authBtn.style.display = 'none';
 
     // ═══════════════════════════════════════════
     //  ELITE LOADER SYSTEM
@@ -3645,16 +3653,17 @@ function debouncedNameChange() {
         if (!newName) {
             newName = 'Player ' + Math.floor(Math.random() * 1000);
             nameInput.value = newName;
-            showToast("Nama tidak boleh kosong!", "warning");
         }
+        // SELALU auto-save nama tanpa PIN
         localStorage.setItem('ut_chan_player_name', newName);
+        gameState.player1.name = newName;
         
-        // 1. Sync presence with server
+        // Sync presence
         _refreshOnlinePlayers(); 
         
-        // 2. Sync with auth system
-        checkAccountStatus();
-    }, 800);
+        // PIN Auth dinonaktifkan untuk kemudahan
+        // checkAccountStatus();
+    }, 500);
 }
 
 async function _refreshOnlinePlayers() {
